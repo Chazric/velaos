@@ -1,26 +1,96 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-canvas: #2e254b;
+  --bg-surface: #261e40;
+  --bg-panel: #3b3060;
+  --accent-cyan: #00e5ff;
+  --accent-teal: #2dd4bf;
+  --accent-violet: #c084fc;
+  --accent-cobalt: #60a5fa;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+* {
+  box-sizing: border-box;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background: radial-gradient(circle at 20% 0%, #3d3166 0%, #2e254b 55%, #261e40 100%);
+  background-color: #2e254b;
+  color: #f4f2ff;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.velaos-card {
+  background: linear-gradient(180deg, rgba(66, 54, 106, 0.88) 0%, rgba(52, 42, 86, 0.9) 100%);
+  border: 1px solid rgba(45, 212, 191, 0.26);
+  box-shadow: 0 8px 28px rgba(20, 14, 42, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+.velaos-card:hover {
+  border-color: rgba(0, 229, 255, 0.48);
+}
+
+.glow-cyan {
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.35);
+}
+
+.glow-violet {
+  box-shadow: 0 0 18px rgba(192, 132, 252, 0.35);
+}
+
+@keyframes arcFlow {
+  0% {
+    stroke-dashoffset: 60;
+  }
+  100% {
+    stroke-dashoffset: 0;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.animated-arc {
+  stroke-dasharray: 6 6;
+  animation: arcFlow 2.6s linear infinite;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.node-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulseRing 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #261e40;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(45, 212, 191, 0.32);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 229, 255, 0.55);
+}
+
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
 }

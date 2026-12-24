@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>VelaOS</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #2d2250 0%, #483b82 55%, #6573ba 100%);
+        color: #ffffff;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+        text-align: center;
+        padding: 24px;
+      }
+      .badge {
+        width: 76px;
+        height: 76px;
+        border-radius: 20px;
+        background: rgba(46, 37, 75, 0.75);
+        border: 1px solid rgba(0, 229, 255, 0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 18px;
+        box-shadow: 0 0 28px rgba(0, 229, 255, 0.28);
+      }
+      h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.02em; }
+      p { margin: 0 0 20px; font-size: 14px; color: #e2e8f0; max-width: 300px; }
+      button {
+        padding: 12px 22px;
+        border-radius: 12px;
+        border: none;
+        background: linear-gradient(90deg, #00e5ff, #3b82f6);
+        color: #1d1536;
+        font-weight: 700;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="badge">
+      <svg viewBox="0 0 24 24" width="38" height="38" fill="none">
+        <path d="M4 5L12 19L20 5" stroke="#00E5FF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="12" cy="8" r="2.2" fill="#FFFFFF" />
+      </svg>
+    </div>
+    <h1>VelaOS Global AI OS</h1>
+    <p>Connecting to your worldwide operations command center...</p>
+    <button onclick="window.location.reload()">Retry Connection</button>
+  </body>
+</html>

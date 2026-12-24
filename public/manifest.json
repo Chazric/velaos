@@ -1,0 +1,16 @@
+{
+  "name": "VelaOS Field Mobile",
+  "short_name": "VelaOS Field",
+  "description": "Offline-first mobile field operations PWA for global technicians",
+  "start_url": "/field",
+  "display": "standalone",
+  "background_color": "#0B101B",
+  "theme_color": "#00E5FF",
+  "icons": [
+    {
+      "src": "/globe.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

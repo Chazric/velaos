@@ -1,0 +1,492 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlanTier {
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  CONTRACTOR
+  CLIENT
+}
+
+enum WorkerType {
+  W2_EMPLOYEE
+  CONTRACTOR_1099
+  INTL_CONTRACTOR
+}
+
+enum PayType {
+  HOURLY
+  FLAT_RATE
+}
+
+enum OnboardingStatus {
+  PENDING
+  IN_REVIEW
+  VERIFIED
+  EXPIRED
+}
+
+enum TimeLogStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AssetStatus {
+  OPERATIONAL
+  MAINTENANCE_DUE
+  IN_SERVICE
+  CRITICAL
+}
+
+enum JobStage {
+  LEAD
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  INVOICED
+}
+
+enum DocumentType {
+  QUOTE
+  WORK_ORDER
+  SAFETY_CHECKLIST
+  SERVICE_CONTRACT
+}
+
+enum DocumentStatus {
+  DRAFT
+  SENT
+  SIGNED
+}
+
+enum MessageSender {
+  OPERATOR
+  CUSTOMER
+  AI_AGENT
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+}
+
+model Organization {
+  id                     String   @id @default(cuid())
+  name                   String
+  slug                   String   @unique
+  industry               String   @default("Global Corporate Services")
+  headquarters           String   @default("New York, USA")
+  defaultCurrency        String   @default("USD")
+  planTier               PlanTier @default(PROFESSIONAL)
+  seatLimit              Int      @default(25)
+  platformFeeBps         Int      @default(90) // 150 = 1.5%, 90 = 0.9%, 40 = 0.4%
+  stripeCustomerId       String?
+  stripeSubscriptionId   String?
+  stripeConnectAccountId String?
+  stripeConnectOnboarded Boolean  @default(false)
+  stripeTaxEnabled       Boolean  @default(true)
+  taxRegistrationId      String?
+  pilotStatus            String   @default("ACTIVE")
+  pilotStartedAt         DateTime?
+  pilotEndsAt            DateTime?
+  pilotChecklistJson     Json?
+  twilioVoiceNumber      String?
+  twilioWhatsAppNumber   String?
+  // White-Label Portal & Custom Domain
+  brandName              String?
+  customDomain           String?
+  primaryColor           String   @default("#00E5FF")
+  secondaryColor         String   @default("#A855F7")
+  logoUrl                String?
+  // Enterprise SSO (SAML / Okta / Azure AD)
+  ssoEnabled             Boolean  @default(false)
+  ssoProvider            String?  // OKTA | AZURE_AD | SAML_GENERIC
+  ssoEntityId            String?
+  ssoEntryPointUrl       String?
+  ssoDomain              String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  memberships        Membership[]
+  customers          Customer[]
+  assets             Asset[]
+  maintenanceRecords MaintenanceRecord[]
+  jobs               Job[]
+  documents          Document[]
+  messages           Message[]
+  invoices           Invoice[]
+  invoiceLineItems   InvoiceLineItem[]
+  transactionLedgers TransactionLedger[]
+  timeLogs           TimeLog[]
+  auditLogs          AuditLog[]
+  erpConnections     ErpConnection[]
+  erpSyncEvents      ErpSyncEvent[]
+  outboundCampaigns  OutboundCampaign[]
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  name            String
+  passwordHash    String
+  avatarUrl       String?
+  preferredLocale String   @default("en")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  memberships Membership[]
+}
+
+model Membership {
+  id                 String           @id @default(cuid())
+  orgId              String           @map("organization_id")
+  userId             String
+  role               Role             @default(CONTRACTOR)
+  title              String           @default("Field Specialist")
+  workerType         WorkerType       @default(W2_EMPLOYEE)
+  payType            PayType          @default(HOURLY)
+  payRate            Float            @default(65)
+  currency           String           @default("USD")
+  region             String           @default("North America")
+  country            String           @default("United States")
+  onboardingStatus   OnboardingStatus @default(VERIFIED)
+  taxFormStatus      String           @default("W-2 Verified")
+  idExpiresAt        DateTime?
+  insuranceExpiresAt DateTime?
+  active             Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedJobs Job[]
+  timeLogs     TimeLog[]
+
+  @@unique([orgId, userId])
+  @@index([orgId])
+}
+
+model TimeLog {
+  id           String        @id @default(cuid())
+  orgId        String        @map("organization_id")
+  membershipId String
+  jobId        String?
+  workDate     DateTime
+  hours        Float
+  notes        String?
+  status       TimeLogStatus @default(PENDING)
+  approvedAt   DateTime?
+  createdAt    DateTime      @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  job          Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@index([membershipId])
+}
+
+model Customer {
+  id                String   @id @default(cuid())
+  orgId             String   @map("organization_id")
+  name              String
+  company           String
+  email             String
+  phone             String?
+  country           String
+  region            String
+  preferredLanguage String   @default("en") @map("preferred_language")
+  currency          String   @default("USD")
+  taxId             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  jobs         Job[]
+  messages     Message[]
+  invoices     Invoice[]
+
+  @@index([orgId])
+}
+
+model Asset {
+  id                   String      @id @default(cuid())
+  orgId                String      @map("organization_id")
+  name                 String
+  category             String
+  serialNumber         String
+  location             String
+  region               String
+  purchaseCost         Float
+  usageHours           Float       @default(0)
+  mileage              Float?
+  serviceIntervalHours Float       @default(500)
+  healthScore          Int         @default(92) @map("health_score")
+  status               AssetStatus @default(OPERATIONAL)
+  predictedNextService DateTime?
+  forecast90DayCost    Float       @default(0)
+  aiSummary            String?
+  telemetryJson        Json?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  organization       Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  maintenanceRecords MaintenanceRecord[]
+  jobs               Job[]
+
+  @@index([orgId])
+}
+
+model MaintenanceRecord {
+  id                  String   @id @default(cuid())
+  orgId               String   @map("organization_id")
+  assetId             String
+  performedAt         DateTime
+  description         String
+  cost                Float
+  usageHoursAtService Float
+  technician          String
+  createdAt           DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  asset        Asset        @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([assetId])
+}
+
+model Job {
+  id                   String    @id @default(cuid())
+  orgId                String    @map("organization_id")
+  jobCode              String
+  title                String
+  description          String
+  stage                JobStage  @default(LEAD)
+  region               String
+  scheduledDate        DateTime?
+  completedDate        DateTime?
+  estimatedValue       Float     @default(0)
+  currency             String    @default("USD")
+  notes                String?
+  customerId           String
+  assignedMembershipId String?
+  assetId              String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  organization       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customer           Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  assignedMembership Membership?  @relation(fields: [assignedMembershipId], references: [id], onDelete: SetNull)
+  asset              Asset?       @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  documents          Document[]
+  messages           Message[]
+  invoices           Invoice[]
+  timeLogs           TimeLog[]
+
+  @@index([orgId])
+  @@index([stage])
+}
+
+model Document {
+  id               String         @id @default(cuid())
+  orgId            String         @map("organization_id")
+  jobId            String
+  type             DocumentType
+  title            String
+  contentMarkdown  String
+  structuredJson   Json?
+  status           DocumentStatus @default(DRAFT)
+  signedBy         String?
+  signatureDataUrl String?
+  signedAt         DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  job          Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([jobId])
+}
+
+model Message {
+  id                 String        @id @default(cuid())
+  orgId              String        @map("organization_id")
+  jobId              String?
+  customerId         String
+  senderType         MessageSender
+  senderName         String
+  originalLanguage   String
+  originalText       String
+  translatedLanguage String
+  translatedText     String
+  createdAt          DateTime      @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  job          Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([customerId])
+}
+
+model Invoice {
+  id                      String        @id @default(cuid())
+  orgId                   String        @map("organization_id")
+  invoiceNumber           String
+  jobId                   String?
+  customerId              String
+  status                  InvoiceStatus @default(DRAFT)
+  currency                String        @default("USD")
+  subtotalCents           Int           @default(0)
+  taxCents                Int           @default(0)
+  taxRateBps              Int           @default(800)
+  taxLabel                String        @default("Sales Tax (8%)")
+  taxIdUsed               String?
+  reverseCharge           Boolean       @default(false)
+  complianceNotes         String?
+  totalCents              Int           @default(0)
+  platformFeeCents        Int           @default(0)
+  dueDate                 DateTime?
+  paidAt                  DateTime?
+  hostedPayToken          String        @unique @default(cuid())
+  stripeCheckoutSessionId String?
+  stripePaymentIntentId   String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  organization       Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  job                Job?                @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  customer           Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lineItems          InvoiceLineItem[]
+  transactionLedgers TransactionLedger[]
+
+  @@index([orgId])
+  @@index([status])
+}
+
+model InvoiceLineItem {
+  id             String @id @default(cuid())
+  orgId          String @map("organization_id")
+  invoiceId      String
+  description    String
+  quantity       Float  @default(1)
+  unitPriceCents Int
+  totalCents     Int
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([invoiceId])
+}
+
+model TransactionLedger {
+  id                  String   @id @default(cuid())
+  orgId               String   @map("organization_id")
+  invoiceId           String
+  grossAmountCents    Int
+  stripeFeeCents      Int
+  applicationFeeCents Int      @map("application_fee")
+  netMerchantCents    Int
+  currency            String   @default("USD")
+  paymentMethod       String   @default("card")
+  stripeEventId       String?  @unique
+  createdAt           DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([invoiceId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  orgId        String   @map("organization_id")
+  actorEmail   String
+  actorRole    String
+  action       String
+  resourceType String
+  resourceId   String?
+  metadataJson Json?
+  prevHash     String?
+  entryHash    String
+  createdAt    DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([createdAt])
+}
+
+model ErpConnection {
+  id            String    @id @default(cuid())
+  orgId         String    @map("organization_id")
+  provider      String
+  status        String    @default("CONNECTED")
+  companyCode   String?
+  autoSync      Boolean   @default(true)
+  lastSyncedAt  DateTime?
+  recordsSynced Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  organization Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  syncEvents   ErpSyncEvent[]
+
+  @@unique([orgId, provider])
+  @@index([orgId])
+}
+
+model ErpSyncEvent {
+  id              String   @id @default(cuid())
+  orgId           String   @map("organization_id")
+  erpConnectionId String
+  direction       String   @default("OUTBOUND")
+  entityType      String
+  recordsCount    Int      @default(0)
+  status          String   @default("SUCCESS")
+  summary         String
+  payloadJson     Json?
+  createdAt       DateTime @default(now())
+
+  organization  Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  erpConnection ErpConnection @relation(fields: [erpConnectionId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model OutboundCampaign {
+  id              String   @id @default(cuid())
+  orgId           String   @map("organization_id")
+  triggerType     String
+  channel         String   @default("VOICE")
+  targetName      String
+  targetCompany   String
+  targetLanguage  String   @default("en")
+  scriptLocalized String
+  scriptEnglish   String
+  status          String   @default("DISPATCHED")
+  estimatedImpact String?
+  createdAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
