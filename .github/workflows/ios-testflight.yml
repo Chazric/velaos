@@ -113,7 +113,11 @@ jobs:
 
           # Convert CER + KEY to P12 and import into temporary macOS keychain
           openssl x509 -inform DER -in "$RUNNER_TEMP/asc/dist.cer" -out "$RUNNER_TEMP/asc/dist.pem"
-          openssl pkcs12 -export -legacy -out "$RUNNER_TEMP/asc/dist.p12" -inkey "$RUNNER_TEMP/asc/dist.key" -in "$RUNNER_TEMP/asc/dist.pem" -passout pass:ci-temp-pass
+          if openssl pkcs12 -help 2>&1 | grep -q -- "-legacy"; then
+            openssl pkcs12 -export -legacy -out "$RUNNER_TEMP/asc/dist.p12" -inkey "$RUNNER_TEMP/asc/dist.key" -in "$RUNNER_TEMP/asc/dist.pem" -passout pass:ci-temp-pass
+          else
+            openssl pkcs12 -export -out "$RUNNER_TEMP/asc/dist.p12" -inkey "$RUNNER_TEMP/asc/dist.key" -in "$RUNNER_TEMP/asc/dist.pem" -passout pass:ci-temp-pass
+          fi
 
           KEYCHAIN="$RUNNER_TEMP/asc/build.keychain-db"
           security create-keychain -p ci-temp-pass "$KEYCHAIN"
