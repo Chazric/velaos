@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-const serverUrl = process.env.VELAOS_APP_URL || "https://velaos.onrender.com";
+const serverUrl = process.env.VELAOS_APP_URL || "https://velaos-c0j4.onrender.com";
 
 const config: CapacitorConfig = {
   appId: "com.redreishi.velaos",
@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
   server: {
     url: serverUrl,
     cleartext: false,
-    allowNavigation: ["velaos.onrender.com", "*.velaos.io", "checkout.stripe.com"],
+    allowNavigation: ["velaos-c0j4.onrender.com", "*.onrender.com", "*.velaos.io", "checkout.stripe.com"],
   },
   ios: {
     contentInset: "automatic",
