@@ -144,18 +144,31 @@ jobs:
 
       - name: Archive & Export Signed VelaOS IPA
         run: |
-          PROFILE_NAME="${{ steps.sign.outputs.profile_name }}"
+          export PROFILE_NAME="${{ steps.sign.outputs.profile_name }}"
+          # Configure Manual signing ONLY on the App target's Release config (not SPM bundles like Capacitor_Capacitor)
+          node -e '
+            const fs = require("fs");
+            const p = "ios/App/App.xcodeproj/project.pbxproj";
+            const profile = process.env.PROFILE_NAME;
+            if (!profile) throw new Error("PROFILE_NAME missing");
+            let s = fs.readFileSync(p, "utf8");
+            const marker = "504EC3181FED79650016851F /* Release */ = {";
+            const idx = s.indexOf(marker);
+            if (idx === -1) throw new Error("Release config block not found");
+            const before = s.slice(0, idx);
+            const after = s.slice(idx).replace(
+              "CODE_SIGN_STYLE = Automatic;",
+              `CODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_IDENTITY = "iPhone Distribution";\n\t\t\t\tDEVELOPMENT_TEAM = GA4T9FRBHP;\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "${profile}";`
+            );
+            fs.writeFileSync(p, before + after);
+          '
+
           xcodebuild \
             -project ios/App/App.xcodeproj \
             -scheme App \
             -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/VelaOS.xcarchive" \
-            DEVELOPMENT_TEAM=GA4T9FRBHP \
-            PRODUCT_BUNDLE_IDENTIFIER=com.redreishi.velaos \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="iPhone Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
             archive
 
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
