@@ -1,9 +1,12 @@
+import crypto from "crypto";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "./prisma";
 import { Role } from "@prisma/client";
 
 const COOKIE_NAME = "velaos_session";
+const JWT_ISSUER = "velaos";
+const JWT_AUDIENCE = "velaos-app";
 const SECRET = new TextEncoder().encode(
   process.env.AUTH_SECRET || "velaos-local-dev-jwt-secret-key-2026-global-ops"
 );
@@ -17,6 +20,9 @@ export interface SessionPayload {
 export async function signSessionToken(payload: SessionPayload): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
+    .setJti(crypto.randomBytes(16).toString("hex"))
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime("7d")
     .sign(SECRET);
@@ -50,7 +56,10 @@ export async function getSessionContext() {
 
   if (token) {
     try {
-      const { payload } = await jwtVerify(token, SECRET);
+      const { payload } = await jwtVerify(token, SECRET, {
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      });
       const userId = String(payload.userId);
       const orgId = String(payload.orgId);
 
