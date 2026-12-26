@@ -1,9 +1,18 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import AppShell from "@/components/AppShell";
-import { Check, CreditCard, ShieldCheck, ArrowUpRight, Zap } from "lucide-react";
+import { Check, CreditCard, ShieldCheck, ArrowUpRight, Zap, RotateCcw } from "lucide-react";
 import { formatMoney } from "@/lib/plans";
+import {
+  AppleProductInfo,
+  fetchAppleProducts,
+  getAppleProductId,
+  isNativeIosApp,
+  purchaseApplePlan,
+  restoreAppleSubscriptions,
+} from "@/lib/appleIap";
 
 interface PlanDef {
   tier: "STARTER" | "PROFESSIONAL" | "ENTERPRISE";
@@ -50,6 +59,9 @@ export default function BillingPage() {
   const [cycle, setCycle] = useState<"monthly" | "annual">("monthly");
   const [statusMsg, setStatusMsg] = useState("");
   const [loadingTier, setLoadingTier] = useState<string | null>(null);
+  const [isIosApp, setIsIosApp] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [appleProducts, setAppleProducts] = useState<Record<string, AppleProductInfo>>({});
 
   async function load() {
     const res = await fetch("/api/billing");
@@ -59,24 +71,54 @@ export default function BillingPage() {
 
   useEffect(() => {
     load();
+    const nativeIos = isNativeIosApp();
+    setIsIosApp(nativeIos);
+    if (nativeIos) {
+      fetchAppleProducts().then(setAppleProducts);
+    }
   }, []);
 
-  async function selectPlan(tier: string) {
+  async function selectPlan(tier: "STARTER" | "PROFESSIONAL" | "ENTERPRISE") {
     setLoadingTier(tier);
     setStatusMsg("");
-    const res = await fetch("/api/billing", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ planTier: tier, billingCycle: cycle }),
-    });
-    const d = await res.json();
-    if (d.checkoutUrl) {
-      window.location.href = d.checkoutUrl;
-      return;
+    try {
+      if (isIosApp) {
+        const result = await purchaseApplePlan(tier, cycle);
+        setStatusMsg(result.message);
+        if (result.ok) await load();
+        return;
+      }
+      const res = await fetch("/api/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planTier: tier, billingCycle: cycle }),
+      });
+      const d = await res.json();
+      if (d.checkoutUrl) {
+        window.location.href = d.checkoutUrl;
+        return;
+      }
+      setStatusMsg(d.message || `Updated subscription to ${tier}.`);
+      await load();
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Subscription update failed.");
+    } finally {
+      setLoadingTier(null);
     }
-    setStatusMsg(d.message || `Updated subscription to ${tier}.`);
-    await load();
-    setLoadingTier(null);
+  }
+
+  async function handleRestore() {
+    setRestoring(true);
+    setStatusMsg("");
+    try {
+      const result = await restoreAppleSubscriptions();
+      setStatusMsg(result.message);
+      if (result.restored > 0) await load();
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Could not restore purchases.");
+    } finally {
+      setRestoring(false);
+    }
   }
 
   async function onboardConnect() {
@@ -147,7 +189,8 @@ export default function BillingPage() {
           </div>
         </div>
 
-        {/* Stripe Connect Merchant Status */}
+        {/* Stripe Connect Merchant Status (hidden on native iOS for App Store Guideline 3.1.1 compliance) */}
+        {!isIosApp && (
         <div className="velaos-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-[#00E5FF]">
@@ -175,6 +218,7 @@ export default function BillingPage() {
             </button>
           )}
         </div>
+        )}
 
         {/* SaaS Pricing Tiers with Monthly / Annual Toggle */}
         <div>
@@ -209,6 +253,7 @@ export default function BillingPage() {
             {(data?.plans || []).map((plan) => {
               const isCurrent = org?.planTier === plan.tier;
               const price = cycle === "annual" ? plan.annualMonthlyPriceUsd : plan.monthlyPriceUsd;
+              const appleProd = isIosApp ? appleProducts[getAppleProductId(plan.tier, cycle)] : undefined;
               return (
                 <div
                   key={plan.tier}
@@ -229,14 +274,17 @@ export default function BillingPage() {
 
                     <div className="mt-5 flex items-baseline gap-1.5">
                       <span className="text-4xl font-extrabold text-white">
-                        ${price}
-                        {plan.tier === "ENTERPRISE" ? "+" : ""}
+                        {appleProd?.displayPrice || `$${price}${plan.tier === "ENTERPRISE" && !isIosApp ? "+" : ""}`}
                       </span>
-                      <span className="text-xs text-slate-400">/ month</span>
+                      <span className="text-xs text-slate-400">
+                        {appleProd ? (cycle === "annual" ? "/ year" : "/ month") : "/ month"}
+                      </span>
                     </div>
-                    <div className="mt-1 text-xs font-semibold text-[#00E5FF]">
-                      {plan.feeLabel} Stripe Connect platform transaction fee
-                    </div>
+                    {!isIosApp && (
+                      <div className="mt-1 text-xs font-semibold text-[#00E5FF]">
+                        {plan.feeLabel} Stripe Connect platform transaction fee
+                      </div>
+                    )}
 
                     <ul className="mt-5 space-y-2.5">
                       {plan.features.map((f) => (
@@ -260,13 +308,48 @@ export default function BillingPage() {
                     {isCurrent
                       ? "Current Active Plan"
                       : loadingTier === plan.tier
-                        ? "Updating..."
-                        : `Switch to ${plan.name}`}
+                        ? isIosApp
+                          ? "Processing with App Store..."
+                          : "Updating..."
+                        : isIosApp
+                          ? `Subscribe via Apple (${cycle === "annual" ? "Annual" : "Monthly"})`
+                          : `Switch to ${plan.name}`}
                   </button>
                 </div>
               );
             })}
           </div>
+
+          {isIosApp && (
+            <div className="mt-5 velaos-card rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-[11px] text-slate-300 space-y-1">
+                <p>
+                  Auto-renewable subscriptions are billed to your Apple ID account at confirmation of purchase and renew automatically unless canceled at least 24 hours before the end of the current period in iOS Settings.
+                </p>
+                <div className="flex flex-wrap gap-3 text-[#00E5FF] font-semibold">
+                  <Link href="/privacy" className="hover:underline">Privacy Policy</Link>
+                  <Link href="/support" className="hover:underline">Support</Link>
+                  <a
+                    href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:underline"
+                  >
+                    Terms of Use (Apple EULA)
+                  </a>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={restoring}
+                onClick={handleRestore}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#3B3060] border border-cyan-500/30 text-cyan-200 text-xs font-semibold hover:bg-[#493B77] shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {restoring ? "Restoring..." : "Restore Purchases"}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Transaction Ledger (Stripe Connect Fee Splits) */}
