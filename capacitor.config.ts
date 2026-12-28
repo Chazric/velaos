@@ -9,12 +9,21 @@ const config: CapacitorConfig = {
   server: {
     url: serverUrl,
     cleartext: false,
-    allowNavigation: ["velaos-c0j4.onrender.com", "*.onrender.com", "*.velaos.io", "checkout.stripe.com"],
+    allowNavigation: [
+      "velaos-c0j4.onrender.com",
+      "*.onrender.com",
+      "*.velaos.io",
+      "checkout.stripe.com",
+      "play.google.com",
+    ],
   },
   ios: {
     contentInset: "automatic",
     backgroundColor: "#2E254B",
     preferredContentMode: "mobile",
+  },
+  android: {
+    backgroundColor: "#2E254B",
   },
 };
 
