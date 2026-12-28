@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { Asset, Customer, DocumentType, Invoice, Job, MaintenanceRecord, Organization } from "@prisma/client";
 import { formatMoney, getLanguageMeta } from "./plans";
+import { getVoicePreset } from "./voices";
 
 const apiKey = process.env.OPENAI_API_KEY || "";
 const isOpenAIConfigured = Boolean(apiKey && apiKey.startsWith("sk-"));
@@ -291,11 +292,19 @@ export async function generateCustomerConciergeReply(params: {
   invoices: Invoice[];
   org: Organization;
   recentHistory: { sender: string; text: string }[];
+  voiceId?: string;
+  replyLanguage?: string;
 }) {
-  const { customerMessage, customer, jobs, invoices, org, recentHistory } = params;
+  const { customerMessage, customer, jobs, invoices, org, recentHistory, voiceId, replyLanguage } = params;
   const detectedLang = detectLanguageHeuristic(customerMessage);
-  const customerLang = detectedLang !== "en" ? detectedLang : customer.preferredLanguage || "en";
+  const customerLang =
+    replyLanguage && replyLanguage !== "auto"
+      ? replyLanguage
+      : detectedLang !== "en"
+        ? detectedLang
+        : customer.preferredLanguage || "en";
   const langMeta = getLanguageMeta(customerLang);
+  const voicePreset = getVoicePreset(voiceId);
 
   const activeJobsSummary = jobs.map((j) => ({
     code: j.jobCode,
@@ -320,7 +329,7 @@ export async function generateCustomerConciergeReply(params: {
         messages: [
           {
             role: "system",
-            content: `You are VelaOS AI Concierge speaking directly with a corporate client of ${org.name}. Be warm, concise, executive-ready, and suitable for spoken voice playback (2-3 sentences max). Use the live job and invoice data provided. Return strict JSON: { "detectedLanguage": "xx", "replyInEnglish": "...", "replyInCustomerLanguage": "..." } where replyInCustomerLanguage is in ${langMeta.name} (${customerLang}).`,
+            content: `You are VelaOS AI Concierge speaking directly with a corporate client of ${org.name}. Adopt this voice persona style: ${voicePreset.promptStyle}. Keep it concise and suitable for spoken voice playback (2-3 sentences max). Use the live job and invoice data provided. Return strict JSON: { "detectedLanguage": "xx", "replyInEnglish": "...", "replyInCustomerLanguage": "..." } where replyInCustomerLanguage is in ${langMeta.name} (${customerLang}).`,
           },
           {
             role: "user",
@@ -366,6 +375,16 @@ export async function generateCustomerConciergeReply(params: {
     englishReply = primaryJob
       ? `Thank you for reaching out, ${customer.name}! I'm the ${org.name} AI Concierge on VelaOS. I see ${primaryJob.jobCode} (${primaryJob.title}) is ${primaryJob.stage.replace("_", " ")}${openInvoice ? ` and invoice ${openInvoice.invoiceNumber} is ${openInvoice.status}` : ""} — how can I assist you right now?`
       : `Welcome ${customer.name}! I'm the ${org.name} AI Concierge on VelaOS. I can help you check job status, schedule technicians, generate quotes, or settle invoices — what would you like to do today?`;
+  }
+
+  if (voicePreset.id === "military") {
+    englishReply = `Command update for ${customer.name}: ${englishReply} Over.`;
+  } else if (voicePreset.id === "southern_sc_woman" || voicePreset.id === "southern_sc_man") {
+    englishReply = `Well hey there, ${customer.name} — mighty glad to hear from you. ${englishReply}`;
+  } else if (voicePreset.id === "sexy_woman") {
+    englishReply = `Hello darling — ${englishReply}`;
+  } else if (voicePreset.id === "sexy_man") {
+    englishReply = `Good to hear from you, ${customer.name}. ${englishReply}`;
   }
 
   const localizedGreetings: Record<string, string> = {

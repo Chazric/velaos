@@ -43,6 +43,8 @@ export async function POST(req: NextRequest) {
     const customerId = String(body.customerId || "");
     const text = String(body.text || "").trim();
     const senderMode = String(body.senderMode || "OPERATOR"); // OPERATOR | CUSTOMER | CUSTOMER_TO_AI
+    const voiceId = body.voiceId ? String(body.voiceId) : undefined;
+    const replyLanguage = body.replyLanguage ? String(body.replyLanguage) : undefined;
 
     if (!customerId || !text) {
       return NextResponse.json({ error: "customerId and text are required" }, { status: 400 });
@@ -110,6 +112,8 @@ export async function POST(req: NextRequest) {
         jobs: customer.jobs,
         invoices: customer.invoices,
         org,
+        voiceId,
+        replyLanguage,
         recentHistory: recent.reverse().map((m) => ({
           sender: m.senderType,
           text: m.originalText,

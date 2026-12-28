@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateCustomerConciergeReply, translateText } from "@/lib/ai";
 import { getLanguageMeta } from "@/lib/plans";
+import { getVoicePreset } from "@/lib/voices";
 import { MessageSender } from "@prisma/client";
 
 function escapeXml(str: string) {
@@ -25,6 +26,8 @@ export async function POST(req: NextRequest) {
     let speechResult = "";
     let fromNumber = "";
     let customerId = "";
+    let voiceId = req.nextUrl.searchParams.get("voiceId") || "";
+    let replyLanguage = req.nextUrl.searchParams.get("replyLanguage") || "";
     let wantsJson = req.headers.get("accept")?.includes("application/json") || false;
 
     if (contentType.includes("application/json")) {
@@ -32,12 +35,15 @@ export async function POST(req: NextRequest) {
       speechResult = String(body.SpeechResult || body.text || "").trim();
       fromNumber = String(body.From || "").trim();
       customerId = String(body.customerId || "").trim();
+      voiceId = String(body.voiceId || voiceId || "").trim();
+      replyLanguage = String(body.replyLanguage || replyLanguage || "").trim();
       wantsJson = true;
     } else {
       const form = await req.formData();
       speechResult = String(form.get("SpeechResult") || "").trim();
       fromNumber = String(form.get("From") || "").trim();
     }
+    const voicePreset = getVoicePreset(voiceId);
 
     const org = await prisma.organization.findFirstOrThrow({ orderBy: { createdAt: "asc" } });
 
@@ -71,7 +77,7 @@ export async function POST(req: NextRequest) {
       const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Gather input="speech" action="/api/channels/twilio/voice" method="POST" speechTimeout="auto" language="${langMeta.speechLocale}">
-    <Say language="${langMeta.speechLocale}">${escapeXml(greeting)}</Say>
+    <Say voice="${voicePreset.twilioVoice}" language="${langMeta.speechLocale}">${escapeXml(greeting)}</Say>
   </Gather>
 </Response>`;
       return wantsJson
@@ -100,6 +106,8 @@ export async function POST(req: NextRequest) {
       jobs: customer.jobs,
       invoices: customer.invoices,
       org,
+      voiceId: voicePreset.id,
+      replyLanguage: replyLanguage || undefined,
       recentHistory: [],
     });
 
@@ -121,7 +129,7 @@ export async function POST(req: NextRequest) {
     const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Gather input="speech" action="/api/channels/twilio/voice" method="POST" speechTimeout="auto" language="${replyLangMeta.speechLocale}">
-    <Say language="${replyLangMeta.speechLocale}">${escapeXml(aiResp.replyInCustomerLanguage)}</Say>
+    <Say voice="${voicePreset.twilioVoice}" language="${replyLangMeta.speechLocale}">${escapeXml(aiResp.replyInCustomerLanguage)}</Say>
   </Gather>
 </Response>`;
 
@@ -129,6 +137,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         channel: "twilio_voice",
+        voiceId: voicePreset.id,
+        voiceLabel: voicePreset.label,
         customer: { name: customer.name, company: customer.company },
         detectedLanguage: aiResp.detectedLanguage,
         replyLanguage: aiResp.customerLanguage,

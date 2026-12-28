@@ -17,7 +17,15 @@ import {
   ArrowRight,
   Bot,
 } from "lucide-react";
-import { getLanguageMeta } from "@/lib/plans";
+import { SUPPORTED_LANGUAGES, getLanguageMeta } from "@/lib/plans";
+import {
+  VOICE_PRESETS,
+  VoicePresetId,
+  getSavedVoicePresetId,
+  getVoicePreset,
+  playVelaVoice,
+  saveVoicePresetId,
+} from "@/lib/voices";
 
 interface JobItem {
   id: string;
@@ -77,9 +85,11 @@ function JobsAndConciergeInner() {
   const [inputText, setInputText] = useState("");
   const [sending, setSending] = useState(false);
 
-  // Voice Concierge state (SpeechRecognition + SpeechSynthesis)
+  // Voice Concierge state (SpeechRecognition + SpeechSynthesis / OpenAI TTS)
   const [isListening, setIsListening] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceId, setVoiceId] = useState<VoicePresetId>("executive");
+  const [replyLanguage, setReplyLanguage] = useState<string>("auto");
   const [voiceStatus, setVoiceStatus] = useState("Ready — click Speak or type a message");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognitionRef = useRef<any>(null);
@@ -117,6 +127,7 @@ function JobsAndConciergeInner() {
   }
 
   useEffect(() => {
+    setVoiceId(getSavedVoicePresetId());
     loadJobs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -128,20 +139,21 @@ function JobsAndConciergeInner() {
 
   const activeCustomer = customers.find((c) => c.id === selectedCustomerId);
 
-  function speakText(text: string, langCode: string) {
-    if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = getLanguageMeta(langCode).speechLocale;
-      utter.rate = 1.0;
-      utter.pitch = 1.0;
-      utter.onstart = () => setVoiceStatus("AI Concierge is speaking...");
-      utter.onend = () => setVoiceStatus("Ready — click Speak or type a message");
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // Ignore browser speech synthesis restrictions
-    }
+  function handleVoiceChange(next: VoicePresetId) {
+    setVoiceId(next);
+    saveVoicePresetId(next);
+  }
+
+  function speakText(text: string, langCode: string, overrideVoice?: VoicePresetId) {
+    if (!voiceEnabled || typeof window === "undefined") return;
+    const chosenVoice = overrideVoice ?? voiceId;
+    void playVelaVoice({
+      text,
+      langCode,
+      voiceId: chosenVoice,
+      onStart: () => setVoiceStatus(`AI Concierge (${getVoicePreset(chosenVoice).shortLabel}) is speaking...`),
+      onEnd: () => setVoiceStatus("Ready — click Speak or type a message"),
+    });
   }
 
   function toggleMicrophone() {
@@ -200,6 +212,8 @@ function JobsAndConciergeInner() {
         customerId: selectedCustomerId,
         text: textToSend,
         senderMode: chatMode,
+        voiceId,
+        replyLanguage,
       }),
     });
     const d = await res.json();
@@ -380,6 +394,33 @@ function JobsAndConciergeInner() {
                     {voiceEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
                     {voiceEnabled ? "Voice Replies ON" : "Voice Muted"}
                   </button>
+
+                  <select
+                    value={voiceId}
+                    onChange={(e) => handleVoiceChange(e.target.value as VoicePresetId)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#2E254B] border border-cyan-500/35 text-xs text-cyan-200 font-semibold"
+                    title="AI Voice Persona"
+                  >
+                    {VOICE_PRESETS.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        Voice: {v.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={replyLanguage}
+                    onChange={(e) => setReplyLanguage(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#2E254B] border border-cyan-500/35 text-xs text-slate-200 font-semibold"
+                    title="Reply Language"
+                  >
+                    <option value="auto">Lang: Auto</option>
+                    {SUPPORTED_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        Lang: {l.name}
+                      </option>
+                    ))}
+                  </select>
 
                   <select
                     value={chatMode}

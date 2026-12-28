@@ -13,13 +13,20 @@ import {
   KeyRound,
   Building2,
 } from "lucide-react";
-import { getLanguageMeta } from "@/lib/plans";
+import {
+  VOICE_PRESETS,
+  VoicePresetId,
+  getSavedVoicePresetId,
+  playVelaVoice,
+  saveVoicePresetId,
+} from "@/lib/voices";
 
 type TabKey = "whitelabel" | "sso_audit" | "erp" | "outbound";
 
 export default function EnterpriseSuitePage() {
   const [tab, setTab] = useState<TabKey>("whitelabel");
   const [toast, setToast] = useState("");
+  const [voiceId, setVoiceId] = useState<VoicePresetId>("executive");
 
   // White-label state
   const [wl, setWl] = useState({
@@ -77,6 +84,7 @@ export default function EnterpriseSuitePage() {
   }
 
   useEffect(() => {
+    setVoiceId(getSavedVoicePresetId());
     loadAll();
   }, []);
 
@@ -118,12 +126,13 @@ export default function EnterpriseSuitePage() {
     setSyncingProvider(null);
   }
 
+  function handleVoiceChange(next: VoicePresetId) {
+    setVoiceId(next);
+    saveVoicePresetId(next);
+  }
+
   function speakScript(text: string, lang: string) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = getLanguageMeta(lang).speechLocale;
-    window.speechSynthesis.speak(u);
+    void playVelaVoice({ text, langCode: lang, voiceId });
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -488,9 +497,23 @@ export default function EnterpriseSuitePage() {
         {tab === "outbound" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 velaos-card rounded-xl p-5 space-y-3">
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <PhoneOutgoing className="w-4 h-4 text-[#00E5FF]" /> Live AI Revenue &amp; Alert Triggers
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <PhoneOutgoing className="w-4 h-4 text-[#00E5FF]" /> Live AI Revenue &amp; Alert Triggers
+                </h2>
+                <select
+                  value={voiceId}
+                  onChange={(e) => handleVoiceChange(e.target.value as VoicePresetId)}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#2E254B] border border-cyan-500/35 text-xs text-cyan-200 font-semibold"
+                  title="Outbound AI Voice Persona"
+                >
+                  {VOICE_PRESETS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Voice: {v.shortLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <p className="text-xs text-slate-400">
                 VelaOS automatically detects critical assets (&lt;65 health), open invoices, and renewal windows to call or WhatsApp clients in their native language.
               </p>
