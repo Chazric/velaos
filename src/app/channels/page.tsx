@@ -3,7 +3,15 @@
 import React, { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { PhoneCall, MessageCircle, Volume2, Globe, Code2, Send, CheckCircle2 } from "lucide-react";
-import { getLanguageMeta } from "@/lib/plans";
+import { SUPPORTED_LANGUAGES } from "@/lib/plans";
+import {
+  VOICE_PRESETS,
+  VoicePresetId,
+  getSavedVoicePresetId,
+  getVoicePreset,
+  playVelaVoice,
+  saveVoicePresetId,
+} from "@/lib/voices";
 
 interface CustomerRef {
   id: string;
@@ -25,12 +33,15 @@ export default function VoiceWhatsAppChannelsPage() {
   const [customers, setCustomers] = useState<CustomerRef[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [channel, setChannel] = useState<"voice" | "whatsapp">("voice");
+  const [voiceId, setVoiceId] = useState<VoicePresetId>("executive");
+  const [replyLanguage, setReplyLanguage] = useState<string>("auto");
   const [inputText, setInputText] = useState("Bonjour, pouvez-vous confirmer notre facture et la date d'inspection ?");
   const [loading, setLoading] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [lastResponse, setLastResponse] = useState<any>(null);
 
   useEffect(() => {
+    setVoiceId(getSavedVoicePresetId());
     fetch("/api/jobs")
       .then((r) => r.json())
       .then((d) => {
@@ -42,12 +53,13 @@ export default function VoiceWhatsAppChannelsPage() {
       .catch(() => {});
   }, []);
 
-  function speakReply(text: string, langCode: string) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = getLanguageMeta(langCode).speechLocale;
-    window.speechSynthesis.speak(utter);
+  function handleVoiceChange(next: VoicePresetId) {
+    setVoiceId(next);
+    saveVoicePresetId(next);
+  }
+
+  function speakReply(text: string, langCode: string, overrideVoice?: VoicePresetId) {
+    void playVelaVoice({ text, langCode, voiceId: overrideVoice ?? voiceId });
   }
 
   async function runChannelTest(e: React.FormEvent) {
@@ -66,6 +78,8 @@ export default function VoiceWhatsAppChannelsPage() {
         customerId: selectedCustomerId,
         SpeechResult: inputText,
         Body: inputText,
+        voiceId,
+        replyLanguage,
       }),
     });
     const d = await res.json();
@@ -143,6 +157,56 @@ export default function VoiceWhatsAppChannelsPage() {
                 ))}
               </select>
             </div>
+
+            {channel === "voice" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">AI Voice Persona</label>
+                  <div className="flex gap-1.5">
+                    <select
+                      value={voiceId}
+                      onChange={(e) => handleVoiceChange(e.target.value as VoicePresetId)}
+                      className="flex-1 px-3 py-2 rounded-lg bg-[#2E254B] border border-cyan-500/25 text-xs text-white"
+                    >
+                      {VOICE_PRESETS.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakReply(
+                          getVoicePreset(voiceId).sampleLine,
+                          replyLanguage === "auto" ? "en" : replyLanguage,
+                          voiceId
+                        )
+                      }
+                      className="px-2.5 py-2 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-xs text-[#00E5FF] font-semibold shrink-0"
+                      title="Preview selected voice"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Reply Language</label>
+                  <select
+                    value={replyLanguage}
+                    onChange={(e) => setReplyLanguage(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-[#2E254B] border border-cyan-500/25 text-xs text-white"
+                  >
+                    <option value="auto">Auto (Caller&apos;s Language)</option>
+                    {SUPPORTED_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.name} ({l.code.toUpperCase()})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs text-slate-400 mb-1">
