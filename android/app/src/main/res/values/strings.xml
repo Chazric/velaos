@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VelaOS</string>
+    <string name="title_activity_main">VelaOS</string>
+    <string name="package_name">com.redreishi.velaos</string>
+    <string name="custom_url_scheme">com.redreishi.velaos</string>
+</resources>

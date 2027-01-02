@@ -46,3 +46,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# android signing secrets
+android/keystore.properties
+keys/
+*.jks
+*.keystore

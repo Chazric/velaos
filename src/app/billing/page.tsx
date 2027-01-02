@@ -13,6 +13,15 @@ import {
   purchaseApplePlan,
   restoreAppleSubscriptions,
 } from "@/lib/appleIap";
+import {
+  GoogleProductInfo,
+  fetchGoogleProducts,
+  getGoogleProductId,
+  isNativeAndroidApp,
+  openGoogleManageSubscriptions,
+  purchaseGooglePlan,
+  restoreGoogleSubscriptions,
+} from "@/lib/googlePlayIap";
 
 interface PlanDef {
   tier: "STARTER" | "PROFESSIONAL" | "ENTERPRISE";
@@ -60,8 +69,11 @@ export default function BillingPage() {
   const [statusMsg, setStatusMsg] = useState("");
   const [loadingTier, setLoadingTier] = useState<string | null>(null);
   const [isIosApp, setIsIosApp] = useState(false);
+  const [isAndroidApp, setIsAndroidApp] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [appleProducts, setAppleProducts] = useState<Record<string, AppleProductInfo>>({});
+  const [googleProducts, setGoogleProducts] = useState<Record<string, GoogleProductInfo>>({});
+  const isNativeStoreApp = isIosApp || isAndroidApp;
 
   async function load() {
     const res = await fetch("/api/billing");
@@ -72,9 +84,13 @@ export default function BillingPage() {
   useEffect(() => {
     load();
     const nativeIos = isNativeIosApp();
+    const nativeAndroid = isNativeAndroidApp();
     setIsIosApp(nativeIos);
+    setIsAndroidApp(nativeAndroid);
     if (nativeIos) {
       fetchAppleProducts().then(setAppleProducts);
+    } else if (nativeAndroid) {
+      fetchGoogleProducts().then(setGoogleProducts);
     }
   }, []);
 
@@ -84,6 +100,12 @@ export default function BillingPage() {
     try {
       if (isIosApp) {
         const result = await purchaseApplePlan(tier, cycle);
+        setStatusMsg(result.message);
+        if (result.ok) await load();
+        return;
+      }
+      if (isAndroidApp) {
+        const result = await purchaseGooglePlan(tier, cycle);
         setStatusMsg(result.message);
         if (result.ok) await load();
         return;
@@ -111,7 +133,9 @@ export default function BillingPage() {
     setRestoring(true);
     setStatusMsg("");
     try {
-      const result = await restoreAppleSubscriptions();
+      const result = isAndroidApp
+        ? await restoreGoogleSubscriptions()
+        : await restoreAppleSubscriptions();
       setStatusMsg(result.message);
       if (result.restored > 0) await load();
     } catch (err) {
@@ -189,8 +213,8 @@ export default function BillingPage() {
           </div>
         </div>
 
-        {/* Stripe Connect Merchant Status (hidden on native iOS for App Store Guideline 3.1.1 compliance) */}
-        {!isIosApp && (
+        {/* Stripe Connect Merchant Status (hidden on native iOS/Android for store billing compliance) */}
+        {!isNativeStoreApp && (
         <div className="velaos-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-[#00E5FF]">
@@ -254,6 +278,8 @@ export default function BillingPage() {
               const isCurrent = org?.planTier === plan.tier;
               const price = cycle === "annual" ? plan.annualMonthlyPriceUsd : plan.monthlyPriceUsd;
               const appleProd = isIosApp ? appleProducts[getAppleProductId(plan.tier, cycle)] : undefined;
+              const googleProd = isAndroidApp ? googleProducts[getGoogleProductId(plan.tier, cycle)] : undefined;
+              const storeProd = appleProd || googleProd;
               return (
                 <div
                   key={plan.tier}
@@ -274,13 +300,13 @@ export default function BillingPage() {
 
                     <div className="mt-5 flex items-baseline gap-1.5">
                       <span className="text-4xl font-extrabold text-white">
-                        {appleProd?.displayPrice || `$${price}${plan.tier === "ENTERPRISE" && !isIosApp ? "+" : ""}`}
+                        {storeProd?.displayPrice || `$${price}${plan.tier === "ENTERPRISE" && !isNativeStoreApp ? "+" : ""}`}
                       </span>
                       <span className="text-xs text-slate-400">
-                        {appleProd ? (cycle === "annual" ? "/ year" : "/ month") : "/ month"}
+                        {storeProd ? (cycle === "annual" ? "/ year" : "/ month") : "/ month"}
                       </span>
                     </div>
-                    {!isIosApp && (
+                    {!isNativeStoreApp && (
                       <div className="mt-1 text-xs font-semibold text-[#00E5FF]">
                         {plan.feeLabel} Stripe Connect platform transaction fee
                       </div>
@@ -310,10 +336,14 @@ export default function BillingPage() {
                       : loadingTier === plan.tier
                         ? isIosApp
                           ? "Processing with App Store..."
-                          : "Updating..."
+                          : isAndroidApp
+                            ? "Processing with Google Play..."
+                            : "Updating..."
                         : isIosApp
                           ? `Subscribe via Apple (${cycle === "annual" ? "Annual" : "Monthly"})`
-                          : `Switch to ${plan.name}`}
+                          : isAndroidApp
+                            ? `Subscribe via Google Play (${cycle === "annual" ? "Annual" : "Monthly"})`
+                            : `Switch to ${plan.name}`}
                   </button>
                 </div>
               );
@@ -337,6 +367,36 @@ export default function BillingPage() {
                   >
                     Terms of Use (Apple EULA)
                   </a>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={restoring}
+                onClick={handleRestore}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#3B3060] border border-cyan-500/30 text-cyan-200 text-xs font-semibold hover:bg-[#493B77] shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {restoring ? "Restoring..." : "Restore Purchases"}
+              </button>
+            </div>
+          )}
+
+          {isAndroidApp && (
+            <div className="mt-5 velaos-card rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-[11px] text-slate-300 space-y-1">
+                <p>
+                  Auto-renewable subscriptions are billed to your Google Play account at confirmation of purchase and renew automatically unless canceled in Google Play Subscriptions before the end of the current period.
+                </p>
+                <div className="flex flex-wrap gap-3 text-[#00E5FF] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => openGoogleManageSubscriptions()}
+                    className="hover:underline"
+                  >
+                    Manage Subscription
+                  </button>
+                  <Link href="/privacy" className="hover:underline">Privacy Policy</Link>
+                  <Link href="/support" className="hover:underline">Support</Link>
                 </div>
               </div>
               <button
